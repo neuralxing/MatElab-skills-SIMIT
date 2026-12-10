@@ -38,6 +38,16 @@ metadata:
    cmd /c python -X utf8 "<SKILL>\scripts\check_template.py" --config "<PROJECT_ROOT>\matelab.yaml"
    ```
 
+   再抓一份模板 schema（`build_record.py` / `upload_record.py` 会自动读取，
+   上传前校验模块/字段名和下拉备选项）：
+
+   ```bat
+   cmd /c python -X utf8 "<SKILL>\scripts\fetch_template.py" --config "<PROJECT_ROOT>\matelab.yaml" --uid <同模板任一记录UID>
+   ```
+
+   来源记录要用**模板最近一次改动之后**建的（老记录导出的是旧版模板）；
+   模板刚建没记录时，先 `check_template.py --keep` 造探针记录，抓完再删。
+
 5. **网络**：能直接访问 `eln.iphy.ac.cn:61262`。若开了本地代理，需把该域名加入 `NO_PROXY`。
 
 > `<SKILL>` = `<项目根>/.codebuddy/skills/matelab-experiment-log`
@@ -141,6 +151,8 @@ cmd /c python -X utf8 "<SKILL>\scripts\matelab_client.py" items --eln "<记录�
 cmd /c python -X utf8 "<SKILL>\scripts\build_record.py" --record record.json --config matelab.yaml -o payload.json --preview
 :: 清理某条记录里继承的模板预填数据（默认 dry-run，加 --yes 才执行）
 cmd /c python -X utf8 "<SKILL>\scripts\clean_record.py" --config matelab.yaml --uid <记录UID>
+:: 抓模板 schema（字段类型/必填/下拉备选项），写入 .matelab/template_schema.json
+cmd /c python -X utf8 "<SKILL>\scripts\fetch_template.py" --config matelab.yaml --uid <记录UID>
 ```
 
 ## 红线

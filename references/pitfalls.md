@@ -163,6 +163,11 @@ python -X utf8 clean_record.py --config matelab.yaml --uid BP-144-20260916-01 --
 
 处理：让用户在网页上关闭（或保存）该记录，再重跑 `clean_record.py`。
 
+> **2026-12 物理所技术人员反馈**：MatElab 本身支持多人协作——协作功能正常开启时，
+> API 写入期间网页端应能看到修改提示，双方改动互不覆盖。我们实测到的「不落库」
+> 很可能是部署实例的协作功能未开启或未正常运行。待办：与所里技术人员确认协作
+> 服务状态；开启后按「网页打开记录 + API 写入 + 网页看是否弹出修改提示」复测本条。
+
 ## 19. Note 不是独立模块，而是 Experiment result 里的 richtext 字段
 
 「查看模板导入格式」的 JSON 里 `Note` 看起来像独立模块（`"Note": "文本"`），但实际记录结构中
@@ -240,3 +245,30 @@ client.update(eln, uid, add=[{
 
 客户端封装 `MatElabClient.replace_file_field(eln, uid, module, field, refs)`
 同样有上述风险，`refs` 里的每个引用都必须能被服务端解析。
+
+## 21. 模板的真实 schema 可以从 `/eln_api/export` 拿到（含下拉备选项）
+
+「导入格式」JSON 不准、下拉备选项看不到（第 15/19 节），解法其实一直在导出接口里：
+`/eln_api/export` 返回的记录结构中，**每个模块/字段都带元数据**——`name`、`type`
+（date/text/number/bool/cascader/richtext/file/table/chart）、`required`，
+级联字段还直接带 `options` 备选项（多级 cascader 为嵌套 children）。
+
+```bash
+python -X utf8 scripts/fetch_template.py --config matelab.yaml --uid <同模板任一记录UID>
+# 写入 <项目根>/.matelab/template_schema.json
+```
+
+`build_record.py` / `upload_record.py` 会自动读取该文件并做上传前校验：
+- 未知模块/字段 → **报错**（防「导入不报错但内容被静默丢弃」）；
+- 表格列名不匹配 → 报错；
+- 配置里标 text 的字段实际是 cascader → 警告并自动按 cascade 处理；
+- cascade `choices` 以模板 `options` 为准覆盖，非法值在上传前就被拦下。
+
+已实证的收益：发现 2026-11 模板更新把整个 `Upload information` 模块删掉了
+（配置里残留的 `Materials Galaxy id/link` 映射会静默失效），并把 `Method`
+的 6 个真实备选项（含 Bridgman/Czochralski/Optical floating zone）直接带进校验。
+
+**注意模板版本**：导出反映的是**来源记录所用版本的模板**，不一定是最新模板。
+老记录导不出新加字段。选来源记录时看 `items` 里的 `template_id`（同一模板名
+不同版本的 id 不同），用**模板最近一次改动之后**建的记录；模板刚建还没记录时，
+用 `check_template.py --keep` 造探针记录抓完再删。

@@ -16,6 +16,7 @@
 ## 特性
 
 - **配置驱动**：模板改名只改 `field_map`，不动代码；Flux / CVT 两套模板配置已附。
+- **模板 schema 校验**：`fetch_template.py` 从导出接口抓模板真实结构（字段类型、必填、下拉备选项），build/upload 自动校验，未知字段报错、非法备选项上传前拦下。
 - **先预览后写入**：默认 dry-run，`--yes` 才 POST。
 - **幂等**：uid 规则化 + `items.sn` 精确查重，重复导入会跳过或提示更新。
 - **附件分片上传**：8 MB 分片串行，`name` 冲突自动换名，`.gk/.dat/.xy` 也能传。
@@ -67,6 +68,14 @@
 
    会导入一条 `uid=__probe_xxx__` 的记录、回读校验、然后删除（`--keep` 可保留）。
 
+5. 抓模板 schema（用同模板**最近建的**一条记录，老记录是旧版模板）：
+
+   ```bat
+   cmd /c python -X utf8 "<SKILL>\scripts\fetch_template.py" --config "<PROJECT_ROOT>\matelab.yaml" --uid <记录UID>
+   ```
+
+   写入 `.matelab/template_schema.json` 后，build/upload 自动启用上传前校验。
+
 ## 一次典型使用
 
 ```bat
@@ -114,7 +123,8 @@ matelab-experiment-log/
 │   ├── upload_record.py            # 主 CLI（dry-run / --yes / --update）
 │   ├── cleanup.py                  # 模板继承数据清理
 │   ├── clean_record.py             # 对已有记录补清理
-│   └── check_template.py           # 模板探针校验
+│   ├── check_template.py           # 模板探针校验
+│   └── fetch_template.py           # 抓模板 schema（类型/必填/下拉备选项）
 └── templates/
     ├── record.example.json         # Flux 记录示例
     └── record.cvt-example.json     # CVT 记录示例

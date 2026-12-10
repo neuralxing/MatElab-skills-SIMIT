@@ -252,11 +252,14 @@ field_map:
     type: bool
 
   # ================= Upload information =================
-  _derived.mg_id:
-    module: "Upload information"
-    field: "Materials Galaxy id"
-    type: text
-  _derived.mg_link:
-    module: "Upload information"
-    field: "Materials Galaxy link"
-    type: text
+  # 2026-11 模板更新后 Upload information 模块已被删除（schema 校验实证：
+  # 新版模板记录的导出中无此模块），Materials Galaxy 相关信息如需保留请写进
+  # Note。以下映射注释备查：
+  # _derived.mg_id:
+  #   module: "Upload information"
+  #   field: "Materials Galaxy id"
+  #   type: text
+  # _derived.mg_link:
+  #   module: "Upload information"
+  #   field: "Materials Galaxy link"
+  #   type: text

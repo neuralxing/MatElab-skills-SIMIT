@@ -152,6 +152,121 @@ def convert(value: Any, spec: Dict[str, Any], key: str, issues: Issues) -> Any:
 
 
 # --------------------------------------------------------------------------- #
+# 模板 schema 校验（fetch_template.py 产物，可选，存在即启用）
+# --------------------------------------------------------------------------- #
+
+SCHEMA_CASCADE_TYPE = {"cascader": "cascade"}
+
+
+def load_template_schema(cfg: Dict[str, Any], issues: Issues) -> Optional[Dict[str, Any]]:
+    """cfg._template_schema 优先，否则自动找 <项目根>/.matelab/template_schema.json。"""
+    if "_template_schema" in cfg:
+        return cfg["_template_schema"]
+    path = Path(cfg.get("_root") or ".") / ".matelab" / "template_schema.json"
+    if not path.exists():
+        return None
+    try:
+        cfg["_template_schema"] = json.loads(path.read_text(encoding="utf-8-sig"))
+        schema = cfg["_template_schema"]
+        want = str(cfg.get("template_name") or "")
+        got = str((schema.get("_meta") or {}).get("template") or "")
+        if want and got and want != got:
+            issues.warn(f"template_schema.json 属于模板 {got!r}，与当前配置的 {want!r} "
+                        "不符，跳过 schema 校验（用 fetch_template.py 重抓）")
+            cfg["_template_schema"] = None
+            return None
+        return schema
+    except Exception as exc:
+        issues.warn(f"template_schema.json 解析失败，跳过 schema 校验：{exc}")
+        return None
+
+
+def apply_schema(field_map: Dict[str, Dict[str, Any]], schema: Dict[str, Any],
+                 issues: Issues) -> None:
+    """把模板 schema 应用到 field_map：报未知模块/字段、下拉备选项以模板为准。"""
+    modules = schema.get("modules") or {}
+    for key, spec in field_map.items():
+        module = spec.get("module")
+        if not module:
+            continue
+        mdef = modules.get(module)
+        if mdef is None:
+            issues.error(f"schema 校验：field_map.{key} 的模块 {module!r} 不在模板里（会被静默丢弃）")
+            continue
+        kind = (spec.get("kind") or "form").lower()
+
+        if kind == "table":
+            if mdef.get("type") != "table":
+                issues.warn(f"schema 校验：模块 {module!r} 实际类型 "
+                            f"{mdef.get('type')!r}，field_map.{key} 按 table 映射")
+            for col in (spec.get("columns") or {}).values():
+                if col not in (mdef.get("columns") or {}):
+                    issues.error(f"schema 校验：表格 {module!r} 没有列 {col!r}（field_map.{key}）")
+            continue
+
+        if kind == "filelist":
+            field = spec.get("field") or key
+            fdef = (mdef.get("fields") or {}).get(field)
+            if fdef is None:
+                issues.error(f"schema 校验：字段 {module}.{field} 不在模板里（field_map.{key}）")
+            elif str(fdef.get("type")).lower() != "file":
+                issues.warn(f"schema 校验：{module}.{field} 实际类型 "
+                            f"{fdef.get('type')!r}，不是文件字段")
+            continue
+
+        if kind not in ("form", "list"):
+            continue
+        field = spec.get("field") or key
+        fdef = (mdef.get("fields") or {}).get(field)
+        if fdef is None:
+            issues.error(f"schema 校验：字段 {module}.{field} 不在模板里"
+                         f"（field_map.{key}，导入会被静默丢弃）")
+            continue
+        stype = str(fdef.get("type") or "").lower()
+        want = SCHEMA_CASCADE_TYPE.get(stype, stype)
+        ctype = str(spec.get("type") or "text").lower()
+        if want == "cascade" and ctype != "cascade":
+            issues.warn(f"schema 校验：{module}.{field} 实际是下拉(cascader)，"
+                        f"field_map.{key} 类型 {ctype!r}，已按 cascade 处理")
+            spec["type"] = "cascade"
+            ctype = "cascade"
+        options = fdef.get("options") or []
+        if ctype == "cascade" and options:
+            old = spec.get("choices") or []
+            if old and set(old) != set(options):
+                issues.warn(f"schema 校验：{module}.{field} 备选项以模板为准"
+                            f"（配置 {len(old)} 项 → 模板 {len(options)} 项）")
+            spec["choices"] = list(options)
+
+
+def check_payload_schema(data: Dict[str, Any], schema: Dict[str, Any],
+                         issues: Issues) -> None:
+    """payload 生成后对模板 schema 做最终校验。"""
+    modules = schema.get("modules") or {}
+    for module, content in data.items():
+        mdef = modules.get(module)
+        if mdef is None:
+            issues.error(f"schema 校验：payload 模块 {module!r} 不在模板里")
+            continue
+        if isinstance(content, str):
+            if mdef.get("type") not in ("richtext", "html", None):
+                issues.warn(f"schema 校验：模块 {module!r} 类型是 {mdef.get('type')!r}，"
+                            "payload 传的是富文本字符串")
+            continue
+        if not isinstance(content, dict):
+            continue  # 文件集等列表结构
+        if mdef.get("type") == "table":
+            for col in content:
+                if col not in (mdef.get("columns") or {}):
+                    issues.error(f"schema 校验：表格 {module!r} 没有列 {col!r}")
+            continue
+        fields = mdef.get("fields") or {}
+        for fname in content:
+            if fname not in fields:
+                issues.error(f"schema 校验：字段 {module}.{fname} 不在模板里（会被静默丢弃）")
+
+
+# --------------------------------------------------------------------------- #
 # 派生字段
 # --------------------------------------------------------------------------- #
 
@@ -439,6 +554,10 @@ def build(record: Dict[str, Any], cfg: Dict[str, Any], *,
     record["uid"] = uid
     record["_derived"] = derive_record(record, issues)
 
+    schema = load_template_schema(cfg, issues)
+    if schema:
+        apply_schema(field_map, schema, issues)
+
     needs_files = any((s.get("kind") or "form").lower() in ("fileset", "filelist")
                       for s in field_map.values())
     attachments = (
@@ -609,6 +728,8 @@ def build(record: Dict[str, Any], cfg: Dict[str, Any], *,
         issues.error("config.eln_name 未设置")
     if not payload["template"]:
         issues.error("config.template_name 未设置")
+    if schema:
+        check_payload_schema(data, schema, issues)
     return payload, issues
 
 

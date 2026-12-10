@@ -100,7 +100,27 @@ path 语义：`[模块名或序号, 行名/列名或序号, 表格行号或文�
 
 `describe` 为 HTML。**注意**：只能写一段 HTML，不能带模块/附件，仅作兜底。
 
-## 7. 文档不一致处（实现已兼容）
+## 7. 导出（数据 + 模板元数据）
+
+**POST `/eln_api/export`**（JSON）
+
+| 字段 | 说明 |
+|---|---|
+| uids | ✓ | `[{eln, uid}]` 数组 |
+
+返回 `dataset[]`：`{eln_name, id, title, uid, comm, data: [模块...]}`。
+
+模块：`{name, type: form|table|richtext|chart, data}`。
+
+- form：`data` 是字段数组，每个字段带 `{name, type, required, data}`，**cascader 字段还带 `options`（网页备选项，多级为嵌套 children）**——这是拿到真实备选项的唯一途径；
+- table：`data` 是列数组 `{name, type}`；
+- richtext/chart：`data` 为字符串/结构化对象。
+
+⚠️ 导出反映的是**来源记录所用版本的模板**：模板更新后，老记录导不出新字段。
+选来源记录时用 `items` 的 `template_id` 判断版本，取模板最近改动之后建的记录。
+封装：`MatElabClient.export_records(eln, uids)`；schema 提取见 `scripts/fetch_template.py`。
+
+## 8. 文档不一致处（实现已兼容）
 
 - 文件集：一处示例为 `["#file{a}"]` 字符串数组，另一处为 `[{file, text}]` 对象数组 → 以对象数组为准，导入失败时脚本自动降级重试一次。
 - `创建空记录.py` 用 `errcode` 判断，文档字段是 `code` → 以 `code` 为准。
