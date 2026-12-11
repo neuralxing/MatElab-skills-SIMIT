@@ -293,8 +293,14 @@ def run(args: argparse.Namespace) -> int:
             if not record_uids:
                 print("[upload] 找不到已有记录的平台 UID，无法覆盖；请到网页确认。", file=sys.stderr)
                 return 3
+            dm_before = client.datetime_modify(cfg["eln_name"], record_uids[0])
             ops = _build_update_ops(payload, issues)
             client.update(cfg["eln_name"], record_uids[0], modify=ops)
+            dm_after = client.datetime_modify(cfg["eln_name"], record_uids[0])
+            if dm_after == dm_before:
+                print("[upload] 警告：datetime_modify 未变化，更新很可能只进了网页端"
+                      "未保存的协作会话。请在网页上保存并关闭该记录，或关闭网页后重跑。",
+                      file=sys.stderr)
             response = {"code": 0, "id": [record_uids[0]], "msg": "数据更新成功"}
             status = "updated"
         else:

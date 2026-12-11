@@ -117,6 +117,8 @@ cmd /c python -X utf8 "<SKILL>\scripts\upload_record.py" --record "record.json" 
 写 `.matelab/upload_manifest.csv` 与 `.matelab/records/{uid}.md` 回执。
 
 - 记录已存在：默认跳过；需要覆盖加 `--update`（只 update 表单/表格字段，文件集需手工补）。
+  覆盖后脚本比对 `datetime_modify` 验证落库；记录正被网页打开时写入只进协作会话，
+  需网页保存才生效（见排错表）。
 - 失败：请求体保留在 `_payload.json`，按下方排错表处理，不要盲目重试。
 
 ### 第 5 步：回执
@@ -134,7 +136,7 @@ cmd /c python -X utf8 "<SKILL>\scripts\upload_record.py" --record "record.json" 
 | `uid 已存在` | 记录已导入过 | 加 `--update` 或换新 uid |
 | 上传返回 name 冲突 | `name` 全局唯一，旧残留 | 客户端自动换名重传；仍冲突换 uid 前缀 |
 | 附件 `.gk/.dat/.xy` 被拒 | base64 扩展名白名单不含该格式 | 走 `/eln_api/upload` 通道（默认行为） |
-| `update` 返回 `协同编辑数据更新完成` 但没生效 | 记录正在网页端编辑 | 关闭/保存该记录后重跑 |
+| `update` 返回 `协同编辑数据更新完成` 但没生效 | 记录正在网页端编辑：写入进了**未保存的协作会话**（2026-12-11 实测机制） | 让用户在网页上**保存并关闭**该记录（选不保存会丢改动），或关闭网页后重跑；`clean_record.py` / `upload_record.py --update` 会自动比对 `datetime_modify` 并告警 |
 | 请求超时 / DNS 解析失败 | 不在内网或域名解析异常 | 确认能直接访问内网（无需 VPN）；`NO_PROXY` 加该域名 |
 | docx 图片顺序错乱 | python-docx 不保证浮动图位置 | 抽取结果会标注「图片顺序需人工确认」，看图后手工排序 |
 

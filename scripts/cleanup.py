@@ -132,8 +132,10 @@ def clear_fields(client: MatElabClient, eln: str, sn: str,
 
 
 def apply_cleanup(client: MatElabClient, cfg: Dict[str, Any], sn: str, title: str, *,
-                  verbose: bool = True, dry_run: bool = False) -> None:
+                  verbose: bool = True, dry_run: bool = False) -> bool:
+    """执行模板继承数据清理。返回是否真的发出过 update 写操作。"""
     eln = cfg["eln_name"]
+    wrote = False
 
     fields_cfg = cfg.get("clear_inherited") or {}
     fields = fields_cfg.get("fields") or []
@@ -148,6 +150,7 @@ def apply_cleanup(client: MatElabClient, cfg: Dict[str, Any], sn: str, title: st
         else:
             try:
                 clear_fields(client, eln, sn, todo, verbose=verbose)
+                wrote = True
             except MatElabError as exc:
                 errs = (exc.payload or {}).get("errs") or []
                 if errs and all("不存在" in str(e) for e in errs):
@@ -160,7 +163,7 @@ def apply_cleanup(client: MatElabClient, cfg: Dict[str, Any], sn: str, title: st
 
     rows_cfg = cfg.get("clear_rows") or {}
     if not (rows_cfg.get("enabled") and rows_cfg.get("rules")):
-        return
+        return wrote
 
     for rule in rows_cfg["rules"]:
         module = rule["module"]
@@ -197,6 +200,7 @@ def apply_cleanup(client: MatElabClient, cfg: Dict[str, Any], sn: str, title: st
         for index in sorted(hits, reverse=True):
             try:
                 client.update(eln, sn, del_=[{"path": [module, index]}])
+                wrote = True
             except MatElabError as exc:
                 print(f"[clean] 删除 {module} 第 {index + 1} 行失败："
                       + exc.describe(), file=sys.stderr)
@@ -210,3 +214,4 @@ def apply_cleanup(client: MatElabClient, cfg: Dict[str, Any], sn: str, title: st
                 print(f"[clean] {module} 现有 {len(remaining)} 行：{remaining}")
         except MatElabError:
             pass
+    return wrote

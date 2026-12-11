@@ -29,6 +29,18 @@ def snapshot(client: MatElabClient, cfg: Dict[str, Any], uid: str) -> Optional[D
     return None
 
 
+def verify_persisted(client: MatElabClient, cfg: Dict[str, Any], uid: str,
+                     dm_before: Any) -> bool:
+    """写后比对 datetime_modify；没变说明写进了未保存的网页协作会话。"""
+    dm_after = client.datetime_modify(cfg["eln_name"], uid, cfg.get("eln_owner"))
+    if dm_after is None or dm_after == dm_before:
+        print(f"[warn] {uid}: datetime_modify 未变化（{dm_before}），写入很可能"
+              "只进了网页端未保存的协作会话。请在网页上保存并关闭该记录后重试，"
+              "否则改动会随「不保存」丢失。", file=sys.stderr)
+        return False
+    return True
+
+
 def sync_note(cfg: Dict[str, Any], record_paths: List[str]) -> int:
     """把 record.json 里的 Note 重新写回记录，覆盖模板预填的默认文字。"""
     spec = (cfg.get("field_map") or {}).get("_derived.note") or {}
@@ -60,7 +72,9 @@ def sync_note(cfg: Dict[str, Any], record_paths: List[str]) -> int:
             print(f"[note] {uid}: 线上找不到该记录，跳过", file=sys.stderr)
             code = 4
             continue
+        dm_before = sn_by_uid[uid].get("datetime_modify")
         client.update(cfg["eln_name"], uid, modify=[{"path": [module, field], "data": note}])
+        verify_persisted(client, cfg, uid, dm_before)
         print(f"[note] {uid}: 已重写 {module}/{field}（{len(note)} 字符）")
     return code
 
@@ -101,7 +115,10 @@ def run(args: argparse.Namespace) -> int:
             continue
         title = str(item.get("title") or "")
         print(f"\n[clean] {uid} | {title}")
-        apply_cleanup(client, cfg, uid, title, verbose=True, dry_run=not args.yes)
+        dm_before = item.get("datetime_modify")
+        wrote = apply_cleanup(client, cfg, uid, title, verbose=True, dry_run=not args.yes)
+        if args.yes and wrote:
+            verify_persisted(client, cfg, uid, dm_before)
 
     if not args.yes:
         print("\n[clean] 这是预览，未修改任何数据。确认后加 --yes。")

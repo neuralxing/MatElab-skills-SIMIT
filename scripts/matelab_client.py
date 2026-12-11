@@ -367,6 +367,13 @@ class MatElabClient:
         data = self.post_json("/eln_api/items", payload, where="items")
         return data.get("items") or []
 
+    def datetime_modify(self, eln: str, uid: str, user: Optional[str] = None) -> Optional[str]:
+        """查某条记录的 datetime_modify（用于写后落库校验）。找不到记录返回 None。"""
+        for item in self.items(eln, user):
+            if str(item.get("sn") or "") == uid:
+                return item.get("datetime_modify")
+        return None
+
     def search(self, requests_: List[Dict[str, Any]], *, eln: Optional[List[Any]] = None,
                keyword: Optional[List[str]] = None, date_start: Optional[str] = None,
                date_end: Optional[str] = None) -> List[Dict[str, Any]]:
