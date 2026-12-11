@@ -137,6 +137,7 @@ cmd /c python -X utf8 "<SKILL>\scripts\upload_record.py" --record "record.json" 
 | 上传返回 name 冲突 | `name` 全局唯一，旧残留 | 客户端自动换名重传；仍冲突换 uid 前缀 |
 | 附件 `.gk/.dat/.xy` 被拒 | base64 扩展名白名单不含该格式 | 走 `/eln_api/upload` 通道（默认行为） |
 | `update` 返回 `协同编辑数据更新完成` 但没生效 | 记录正在网页端编辑：写入进了**未保存的协作会话**（2026-12-11 实测机制） | 让用户在网页上**保存并关闭**该记录（选不保存会丢改动），或关闭网页后重跑；`clean_record.py` / `upload_record.py --update` 会自动比对 `datetime_modify` 并告警 |
+| 需要给已有记录的表格补一行 | `add` 在表格上是「加列」且不写值；`modify` 不能扩行（越界报行不存在） | 删记录重传，或网页端手补；已有**空行**可用 modify 单元格寻址填值：`modify=[{"path": [模块, 列号, 行号], "data": 值}]`，**列在前**（见 `references/pitfalls.md` #22） |
 | 请求超时 / DNS 解析失败 | 不在内网或域名解析异常 | 确认能直接访问内网（无需 VPN）；`NO_PROXY` 加该域名 |
 | docx 图片顺序错乱 | python-docx 不保证浮动图位置 | 抽取结果会标注「图片顺序需人工确认」，看图后手工排序 |
 

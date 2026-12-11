@@ -277,3 +277,31 @@ python -X utf8 scripts/fetch_template.py --config matelab.yaml --uid <同模板�
 老记录导不出新加字段。选来源记录时看 `items` 里的 `template_id`（同一模板名
 不同版本的 id 不同），用**模板最近一次改动之后**建的记录；模板刚建还没记录时，
 用 `check_template.py --keep` 造探针记录抓完再删。
+
+## 22. update 的 add/modify 对表格的真实语义（2026-12-11 XY063 实测）
+
+针对「add 给表格加行不写值」做了系统复测，机制如下：
+
+**add 的 type 白名单没有表格类型。** 合法 type 只有 `text/number/date/time/file/bool/richtext`，
+传 `table` 直接报 `type 应为 text, number, date, time, file, bool, richtext 之一`——
+所以「给表格加一行」根本不存在对应的 add 格式。
+
+**add 在表格模块上的语义是「加列」而不是「加行」。** 证据：
+- `add=[{"module": "Source zone", "name": "Temperature (℃)", "type": "number", "data": 999}]`
+  报 `name 不能和现有的列名重复`——查重对象是列名；
+- `name` 改成 `"Source zone.Temperature (℃)"`（模块.列名）则返回
+  `code 0「数据库数据更新成功」`，真建了一个新列（type=number、6 个空值），
+  **但 data 的值 999 没有写入**（新列 data 全为 None）——连加列也不写值；
+- 该试验列用 `del_=[{"path": [模块, 列名]}]` 成功删除，已还原。
+
+**modify 可以精确写表格单元格，寻址是 `[模块, 列号, 行号]`（列在前）。**
+`path 2 应为整数` 报错揭示了路径必须三段；实测
+`modify=[{"path": ["Source zone", 1, i], "data": v}]`（i=0/1/2）把 888/8.8/8.88
+写进了第 1 列（Time）的第 0/1/2 行。用途：**填已有空行的值**（模板残留空行、
+导入后多余的空行），不必删记录重传。注意：
+- 数字单元格不能清空：`data: null` 报 `data 必须存在`，`data: ""` 报 `值应为数字`；
+- del 没有单元格级操作：3 段路径仍按行删（按 segment 2 的行号）；
+- **modify 不能扩行**：行号越界报 `path 2 指定的行不存在`。
+
+结论：**给已有记录的表格补新行仍然只能删记录重传（或网页端手补）**，原结论成立；
+但「填已有空行」可以用 modify 单元格寻址完成，这削弱了"必须重传"的场景。
